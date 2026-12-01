@@ -5,9 +5,16 @@ export const LEAGUE_LOGO_ID = "penny-del";
 
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 
-/** Every logo that can be stored: the clubs of lib/teams and the league. */
+/** Opponents of the preseason friendlies only: no Spieltagstipp story is made for them, so no logo is needed. */
+const WITHOUT_LOGO = [
+  "steinbach-black-wings-linz",
+  "ceske-budejovice",
+  "mountfield-hk",
+];
+
+/** Every logo that can be stored: the DEL clubs of lib/teams and the league. */
 export const LOGO_IDS: string[] = [
-  ...TEAMS.map((team) => team._id),
+  ...TEAMS.map((team) => team._id).filter((id) => !WITHOUT_LOGO.includes(id)),
   LEAGUE_LOGO_ID,
 ];
 

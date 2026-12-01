@@ -43,13 +43,30 @@ export default async function AdminPage() {
         automatisch.
       </p>
 
-      <div className="mt-8 space-y-4">
-        {games
-          .filter((game) => game.competition !== "Vorbereitung")
-          .map((game) => (
-            <GameResultForm key={game._id} game={game} />
-          ))}
-      </div>
+      {/* Folded by default: the list of all games is long and pushes the other tools far down. */}
+      <details className="group mt-8 rounded-[1.75rem] border border-white/15 bg-white/5">
+        <summary className="flex min-h-[56px] cursor-pointer items-center justify-between gap-3 px-5 text-lg font-bold text-white">
+          <span>
+            Ergebnisse{" "}
+            <span className="text-sm font-normal text-white/60">
+              ({games.filter((game) => game.competition !== "Vorbereitung").length} Spiele)
+            </span>
+          </span>
+          <span className="text-sm font-normal text-white/60 group-open:hidden">
+            Aufklappen
+          </span>
+          <span className="hidden text-sm font-normal text-white/60 group-open:inline">
+            Zuklappen
+          </span>
+        </summary>
+        <div className="space-y-4 px-3 pb-4 sm:px-4">
+          {games
+            .filter((game) => game.competition !== "Vorbereitung")
+            .map((game) => (
+              <GameResultForm key={game._id} game={game} />
+            ))}
+        </div>
+      </details>
 
       <h2 className="mt-16 text-2xl font-bold text-white">Spieltagstipp</h2>
       <div className="mt-4">
