@@ -1,12 +1,23 @@
 /**
- * The "Spieltagstipp" Instagram story (1080 x 1920): photo, headline "Wer richtig tippt, wird in der Story
- * markiert", the two clubs with "VS", "Jetzt tippen!" and the sponsor. Drawn on a canvas in the browser, like the
- * other story exports in the admin area.
+ * The "Spieltagstipp" Instagram story (1080 x 1920).
+ *
+ * The design is a transparent picture (public/images/spieltagstipp-overlay.png, 2160 x 3840) that is laid 1:1 over
+ * the photo: "*Werbung", "SPIELTAGSTIPP powered by Marien Apotheke", the headline, "VS", "Jetzt tippen!" and the
+ * arrow. The club logos, the league logo and the photo credit are cut out of it; they are drawn into exactly
+ * those places, so the picture only changes where it has to (the clubs, the photo and the credit).
  */
 
 export const WIDTH = 1080;
 export const HEIGHT = 1920;
 const FONT = "Poppins, Arial, sans-serif";
+
+export const DEFAULT_CREDIT = "Straubing Tigers / Citypress";
+
+/** The places that are cut out of the overlay (in story pixels). */
+const HOME_BOX = { x: 178, y: 1114, width: 232, height: 269 };
+const AWAY_BOX = { x: 662, y: 1114, width: 316, height: 269 };
+const LEAGUE_BOX = { x: 419.5, y: 954, width: 258, height: 135 };
+const CREDIT = { centerX: 540, baseline: 1830, width: 474 };
 
 let poppinsLoaded: Promise<void> | null = null;
 
@@ -39,6 +50,8 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
 /** An image that may not exist (club logos are optional files): null instead of an error. */
 export const loadImageOrNull = (src: string) => loadImage(src).catch(() => null);
 
+type Box = { x: number; y: number; width: number; height: number };
+
 function drawCover(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
@@ -51,46 +64,12 @@ function drawCover(
   ctx.drawImage(img, (width - w) / 2, (height - h) / 2, w, h);
 }
 
-/** Draws a logo inside a box, scaled to fit and centred. */
-function drawContained(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  cx: number,
-  cy: number,
-  maxWidth: number,
-  maxHeight: number,
-) {
-  const scale = Math.min(maxWidth / img.naturalWidth, maxHeight / img.naturalHeight);
+/** A logo scaled to fit its box and centred in it. */
+function drawInBox(ctx: CanvasRenderingContext2D, img: HTMLImageElement, box: Box) {
+  const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
   const w = img.naturalWidth * scale;
   const h = img.naturalHeight * scale;
-  ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
-}
-
-interface Segment {
-  text: string;
-  weight: number;
-}
-
-/** One right-aligned line of the headline made of light and heavy parts. */
-function drawRightAligned(
-  ctx: CanvasRenderingContext2D,
-  segments: Segment[],
-  rightX: number,
-  baseline: number,
-  size: number,
-) {
-  const widths = segments.map((segment) => {
-    ctx.font = `${segment.weight} ${size}px ${FONT}`;
-    return ctx.measureText(segment.text).width;
-  });
-  let x = rightX - widths.reduce((sum, w) => sum + w, 0);
-  ctx.textAlign = "left";
-  segments.forEach((segment, index) => {
-    ctx.font = `${segment.weight} ${size}px ${FONT}`;
-    ctx.fillText(segment.text, x, baseline);
-    x += widths[index];
-  });
-  return widths.reduce((sum, w) => sum + w, 0);
+  ctx.drawImage(img, box.x + (box.width - w) / 2, box.y + (box.height - h) / 2, w, h);
 }
 
 /** A club: its logo, or (without a logo file) its name in big letters. */
@@ -98,11 +77,10 @@ function drawClub(
   ctx: CanvasRenderingContext2D,
   logo: HTMLImageElement | null,
   name: string,
-  cx: number,
-  cy: number,
+  box: Box,
 ) {
   if (logo) {
-    drawContained(ctx, logo, cx, cy, 312, 264);
+    drawInBox(ctx, logo, box);
     return;
   }
   ctx.fillStyle = "#ffffff";
@@ -110,10 +88,14 @@ function drawClub(
   ctx.textBaseline = "middle";
   const words = name.split(" ");
   const lines = words.length > 2 ? [words.slice(0, 2).join(" "), words.slice(2).join(" ")] : words;
-  const size = 54;
+  const size = 50;
   ctx.font = `800 ${size}px ${FONT}`;
   lines.forEach((line, index) => {
-    ctx.fillText(line.toUpperCase(), cx, cy + (index - (lines.length - 1) / 2) * (size + 8));
+    ctx.fillText(
+      line.toUpperCase(),
+      box.x + box.width / 2,
+      box.y + box.height / 2 + (index - (lines.length - 1) / 2) * (size + 8),
+    );
   });
   ctx.textBaseline = "alphabetic";
 }
@@ -121,14 +103,14 @@ function drawClub(
 export interface SpieltagstippInput {
   /** The photo behind everything (an uploaded picture or a site photo). */
   photo: HTMLImageElement;
+  /** The transparent design (public/images/spieltagstipp-overlay.png). */
+  overlay: HTMLImageElement;
   homeName: string;
   awayName: string;
   homeLogo: HTMLImageElement | null;
   awayLogo: HTMLImageElement | null;
   /** The league logo, optional. */
   leagueLogo: HTMLImageElement | null;
-  /** "SPIELTAGSTIPP powered by Marien Apotheke" as one white picture (public/images/spieltagstipp-header.png). */
-  header: HTMLImageElement | null;
   credit: string;
 }
 
@@ -150,84 +132,23 @@ export async function renderSpieltagstipp(input: SpieltagstippInput): Promise<HT
   ctx.fillStyle = veil;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
+  // The design, 1:1
+  ctx.drawImage(input.overlay, 0, 0, WIDTH, HEIGHT);
+
+  // Into the cut-out places: clubs, league logo, photo credit
+  drawClub(ctx, input.homeLogo, input.homeName, HOME_BOX);
+  drawClub(ctx, input.awayLogo, input.awayName, AWAY_BOX);
+  if (input.leagueLogo) drawInBox(ctx, input.leagueLogo, LEAGUE_BOX);
+
+  // The credit has the size of the original line ("STRAUBING TIGERS / CITYPRESS" is 474 px wide), whatever
+  // the text is.
+  ctx.font = `700 100px ${FONT}`;
+  const referenceWidth = ctx.measureText(DEFAULT_CREDIT.toUpperCase()).width;
+  const creditSize = (100 * CREDIT.width) / referenceWidth;
+  ctx.font = `700 ${creditSize}px ${FONT}`;
   ctx.fillStyle = "#ffffff";
-  ctx.textBaseline = "alphabetic";
-
-  // Advertising label (top left)
-  ctx.font = `700 27px ${FONT}`;
-  ctx.textAlign = "left";
-  ctx.fillText("*Werbung", 108, 138);
-
-  // "SPIELTAGSTIPP powered by Marien Apotheke": one white picture, centred
-  if (input.header) {
-    const headerWidth = 600;
-    const headerHeight = headerWidth * (input.header.naturalHeight / input.header.naturalWidth);
-    ctx.drawImage(input.header, (WIDTH - headerWidth) / 2, 190, headerWidth, headerHeight);
-  }
-
-  // Headline, right aligned: light words and heavy words
-  const lines: Segment[][] = [
-    [
-      { text: "WER ", weight: 500 },
-      { text: "RICHTIG", weight: 800 },
-    ],
-    [
-      { text: "TIPPT", weight: 800 },
-      { text: ", WIRD", weight: 500 },
-    ],
-    [{ text: "IN DER STORY", weight: 500 }],
-    [{ text: "MARKIERT", weight: 500 }],
-  ];
-  // The size follows the longest line so it ends at about three quarters of the width.
-  let size = 104;
-  const measure = (candidate: number) =>
-    Math.max(
-      ...lines.map((line) =>
-        line.reduce((sum, segment) => {
-          ctx.font = `${segment.weight} ${candidate}px ${FONT}`;
-          return sum + ctx.measureText(segment.text).width;
-        }, 0),
-      ),
-    );
-  while (measure(size) > 770 && size > 60) size -= 2;
-  const rightX = WIDTH - 40;
-  lines.forEach((line, index) => {
-    drawRightAligned(ctx, line, rightX, 520 + index * (size * 1.18), size);
-  });
-
-  // League logo
-  if (input.leagueLogo) drawContained(ctx, input.leagueLogo, 548, 1014, 243, 120);
-
-  // Clubs and "VS"
-  const clubY = 1250;
-  drawClub(ctx, input.homeLogo, input.homeName, 295, clubY);
-  drawClub(ctx, input.awayLogo, input.awayName, 823, clubY);
-  ctx.fillStyle = "#ffffff";
-  ctx.font = `italic 800 160px ${FONT}`;
   ctx.textAlign = "center";
-  ctx.fillText("VS", 562, 1320);
-
-  // Call to action with a hand-drawn style arrow
-  ctx.font = `800 113px ${FONT}`;
-  ctx.textAlign = "left";
-  ctx.fillText("JETZT TIPPEN!", 163, 1553);
-  ctx.strokeStyle = "#ffffff";
-  ctx.lineWidth = 9;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(1004, 1536);
-  ctx.bezierCurveTo(1060, 1620, 1020, 1700, 912, 1706);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(952, 1670);
-  ctx.lineTo(906, 1707);
-  ctx.lineTo(958, 1740);
-  ctx.stroke();
-
-  // Photo credit
-  ctx.font = `700 31px ${FONT}`;
-  ctx.textAlign = "center";
-  ctx.fillText(input.credit.toUpperCase(), WIDTH / 2, 1808);
+  ctx.fillText(input.credit.toUpperCase(), CREDIT.centerX, CREDIT.baseline);
 
   return canvas;
 }

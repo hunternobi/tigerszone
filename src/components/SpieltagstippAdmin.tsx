@@ -5,6 +5,7 @@ import { ImageDown, ImagePlus, Megaphone } from "lucide-react";
 import CustomSelect from "@/components/CustomSelect";
 import { shareOrDownloadImage } from "@/lib/shareOrDownloadImage";
 import {
+  DEFAULT_CREDIT,
   loadImage,
   loadImageOrNull,
   renderSpieltagstipp,
@@ -14,7 +15,6 @@ import { formatPostDate } from "@/utils/format";
 import type { Game } from "@/types";
 
 const DEFAULT_PHOTO = "/images/jubel.jpg";
-const DEFAULT_CREDIT = "Straubing Tigers / Citypress";
 
 /** A picture chosen from the computer; it never leaves the browser. */
 function PickFile({
@@ -74,7 +74,9 @@ export default function SpieltagstippAdmin({ games }: { games: Game[] }) {
   const [credit, setCredit] = useState(DEFAULT_CREDIT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{ url: string; blob: Blob } | null>(null);
+  const [preview, setPreview] = useState<{ url: string; blob: Blob } | null>(
+    null,
+  );
 
   useEffect(() => {
     return () => {
@@ -106,12 +108,12 @@ export default function SpieltagstippAdmin({ games }: { games: Game[] }) {
           setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
       };
-      const [photoImage, home, away, league, header] = await Promise.all([
+      const [photoImage, home, away, league, overlay] = await Promise.all([
         fromFile(photo, DEFAULT_PHOTO),
         fromFile(homeLogo, `/images/teams/${game.homeTeamId}.png`),
         fromFile(awayLogo, `/images/teams/${game.awayTeamId}.png`),
         loadImageOrNull("/images/penny-del.png"),
-        loadImageOrNull("/images/spieltagstipp-header.png"),
+        loadImage("/images/spieltagstipp-overlay.png"),
       ]);
       if (!photoImage) throw new Error("Foto konnte nicht geladen werden.");
 
@@ -122,7 +124,7 @@ export default function SpieltagstippAdmin({ games }: { games: Game[] }) {
         homeLogo: home,
         awayLogo: away,
         leagueLogo: league,
-        header,
+        overlay,
         credit,
       });
       const blob: Blob | null = await new Promise((resolve) =>
@@ -144,8 +146,8 @@ export default function SpieltagstippAdmin({ games }: { games: Game[] }) {
         <h3 className="text-lg font-bold text-white">Spieltagstipp (Story)</h3>
       </div>
       <p className="mt-2 text-sm text-white/70">
-        Ankündigung für das nächste Spiel im Stil &bdquo;Wer richtig tippt, wird in der
-        Story markiert&ldquo;.
+        Ankündigung für das nächste Spiel im Stil &bdquo;Wer richtig tippt, wird
+        in der Story markiert&ldquo;.
       </p>
 
       <div className="mt-4 space-y-3">
@@ -166,10 +168,10 @@ export default function SpieltagstippAdmin({ games }: { games: Game[] }) {
           <PickFile label="Logo Gast" file={awayLogo} onPick={setAwayLogo} />
         </div>
         <p className="text-xs text-white/60">
-          Ohne Auswahl wird ein Foto der Seite genommen. Die Vereinslogos kommen aus{" "}
-          <code>public/images/teams/&lt;verein&gt;.png</code>, das Liga-Logo aus{" "}
-          <code>public/images/penny-del.png</code>; fehlt eine Datei, steht der Vereinsname
-          bzw. nichts an der Stelle.
+          Ohne Auswahl wird ein Foto der Seite genommen. Die Vereinslogos kommen
+          aus <code>public/images/teams/&lt;verein&gt;.png</code>, das Liga-Logo
+          aus <code>public/images/penny-del.png</code>; fehlt eine Datei, steht
+          der Vereinsname bzw. nichts an der Stelle.
         </p>
 
         <label className="block">
