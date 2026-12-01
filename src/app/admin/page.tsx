@@ -11,6 +11,7 @@ import AdminUserTable from "@/components/AdminUserTable";
 import AdminGroupTable from "@/components/AdminGroupTable";
 import BonusResultForm from "@/components/BonusResultForm";
 import SpieltagsMvpAdmin from "@/components/SpieltagsMvpAdmin";
+import SpieltagstippAdmin from "@/components/SpieltagstippAdmin";
 import TopDreiAdmin from "@/components/TopDreiAdmin";
 
 export const metadata: Metadata = {
@@ -46,6 +47,11 @@ export default async function AdminPage() {
           .map((game) => (
             <GameResultForm key={game._id} game={game} />
           ))}
+      </div>
+
+      <h2 className="mt-16 text-2xl font-bold text-white">Spieltagstipp</h2>
+      <div className="mt-4">
+        <SpieltagstippAdmin games={games} />
       </div>
 
       <h2 className="mt-16 text-2xl font-bold text-white">Spieltags-MVP</h2>
