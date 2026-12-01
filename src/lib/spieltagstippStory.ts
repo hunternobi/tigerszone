@@ -13,6 +13,9 @@ const FONT = "Poppins, Arial, sans-serif";
 
 export const DEFAULT_CREDIT = "Straubing Tigers / Citypress";
 
+/** Over every background photo: #000957 at 30 % (the fixed rule for all graphics). */
+const VEIL_COLOR = "rgba(0, 9, 87, 0.3)";
+
 type Box = { x: number; y: number; width: number; height: number };
 
 /** The two designs: the normal one and the one for games with double points. */
@@ -224,15 +227,17 @@ export async function renderSpieltagstipp(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas wird nicht unterstützt.");
 
-  // Photo with a veil: dark at the top for the headline, strong navy at the bottom for the call to action.
+  // The photo with the veil that is the rule for all graphics: #000957 (RGB 0 / 9 / 87) at 30 % opacity.
   drawCover(ctx, input.photo, WIDTH, HEIGHT);
-  const veil = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-  veil.addColorStop(0, "rgba(10,15,61,0.35)");
-  veil.addColorStop(0.45, "rgba(10,15,61,0.12)");
-  veil.addColorStop(0.72, "rgba(10,15,61,0.35)");
-  veil.addColorStop(1, "rgba(34,40,150,0.95)");
-  ctx.fillStyle = veil;
+  ctx.fillStyle = VEIL_COLOR;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  // The call to action at the bottom stands on a blue fade, as in the original design.
+  const fade = ctx.createLinearGradient(0, HEIGHT * 0.68, 0, HEIGHT);
+  fade.addColorStop(0, "rgba(34,40,150,0)");
+  fade.addColorStop(1, "rgba(34,40,150,0.95)");
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, HEIGHT * 0.68, WIDTH, HEIGHT * 0.32);
 
   // The design, 1:1
   ctx.drawImage(input.overlay, 0, 0, WIDTH, HEIGHT);

@@ -342,8 +342,6 @@ export default function SpieltagstippAdmin({
   );
   const [gameId, setGameId] = useState(upcoming[0]?._id ?? "");
   const [photo, setPhoto] = useState<File | null>(null);
-  const [homeLogo, setHomeLogo] = useState<File | null>(null);
-  const [awayLogo, setAwayLogo] = useState<File | null>(null);
   const [credit, setCredit] = useState(DEFAULT_CREDIT);
   // "auto": one of the stored photos, chosen by the game; "site": the photo of the site; or a photo slot.
   const [background, setBackground] = useState("auto");
@@ -414,8 +412,8 @@ export default function SpieltagstippAdmin({
           photo,
           chosenPhoto ? storedLogoUrl(chosenPhoto) : DEFAULT_PHOTO,
         ),
-        fromFile(homeLogo, storedLogoUrl(game.homeTeamId)),
-        fromFile(awayLogo, storedLogoUrl(game.awayTeamId)),
+        fromFile(null, storedLogoUrl(game.homeTeamId)),
+        fromFile(null, storedLogoUrl(game.awayTeamId)),
         fromFile(null, storedLogoUrl(LEAGUE_LOGO_ID)),
         loadImage(OVERLAY_SRC[variant]),
       ]);
@@ -476,10 +474,36 @@ export default function SpieltagstippAdmin({
           </strong>
         </p>
 
-        <div className="grid gap-2 sm:grid-cols-3">
-          <PickFile label="Foto wählen" file={photo} onPick={setPhoto} />
-          <PickFile label="Logo Heim" file={homeLogo} onPick={setHomeLogo} />
-          <PickFile label="Logo Gast" file={awayLogo} onPick={setAwayLogo} />
+        {/* The logos follow the chosen game by themselves; this row shows what will be used. */}
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/15 bg-white/5 p-3">
+          <span className="text-xs font-medium text-white/70">Logos:</span>
+          {[game.homeTeamId, game.awayTeamId, LEAGUE_LOGO_ID].map((id) => (
+            <span
+              key={id}
+              className="flex items-center gap-2 text-xs text-white/85"
+            >
+              {stored.has(id) ? (
+                // eslint-disable-next-line @next/next/no-img-element -- admin-only picture from the database
+                <img
+                  src={`/api/admin/logos/${id}?v=${logoVersion}`}
+                  alt={logoLabel(id)}
+                  className="h-9 w-auto max-w-[72px] object-contain"
+                />
+              ) : (
+                <span className="rounded-full border border-amber-300/40 bg-amber-400/15 px-2 py-0.5 text-amber-100">
+                  {logoLabel(id)}: fehlt
+                </span>
+              )}
+            </span>
+          ))}
+        </div>
+
+        <div className="grid gap-2">
+          <PickFile
+            label="Eigenes Foto wählen"
+            file={photo}
+            onPick={setPhoto}
+          />
         </div>
         {storedPhotos.length > 0 && (
           <CustomSelect
@@ -517,10 +541,10 @@ export default function SpieltagstippAdmin({
 
         <p className="text-xs text-white/60">
           Ohne eigene Auswahl nimmt die Story eines der Hintergrundfotos (oder,
-          wenn keins gespeichert ist, ein Foto der Seite). Die Logos der Vereine
-          und der Liga kommen aus dem Speicher unten; fehlt eins, steht der
-          Vereinsname bzw. nichts an der Stelle. &bdquo;Logo Heim&ldquo; und
-          &bdquo;Logo Gast&ldquo; ersetzen sie nur für diese eine Story.
+          wenn keins gespeichert ist, ein Foto der Seite). Die Logos der beiden
+          Vereine und der Liga setzt das Werkzeug passend zum gewählten Spiel
+          selbst ein; fehlt eins, steht der Vereinsname bzw. nichts an der
+          Stelle (Logos hochladen: unten).
         </p>
 
         <LogoManager
