@@ -1,6 +1,12 @@
 import { auth } from "@/auth";
 import { dbConnect } from "@/lib/mongodb";
-import { isLogoId, MAX_LOGO_BYTES, sniffImageType } from "@/lib/teamLogos";
+import {
+  isPhotoId,
+  isStoredId,
+  MAX_LOGO_BYTES,
+  MAX_PHOTO_BYTES,
+  sniffImageType,
+} from "@/lib/teamLogos";
 import { TeamLogoModel } from "@/models/TeamLogo";
 
 // Club and league logos for the Spieltagstipp story. Only admins can read or store them: these files belong to
@@ -18,7 +24,8 @@ export async function GET(
   if (!(await requireAdmin()))
     return new Response("Nicht autorisiert.", { status: 401 });
   const { id } = await params;
-  if (!isLogoId(id)) return new Response("Unbekanntes Logo.", { status: 404 });
+  if (!isStoredId(id))
+    return new Response("Unbekanntes Logo.", { status: 404 });
 
   await dbConnect();
   // lean() returns the stored bytes as a BSON Binary; its .buffer holds them.
@@ -45,12 +52,16 @@ export async function PUT(
   if (!(await requireAdmin()))
     return new Response("Nicht autorisiert.", { status: 401 });
   const { id } = await params;
-  if (!isLogoId(id)) return new Response("Unbekanntes Logo.", { status: 404 });
+  if (!isStoredId(id))
+    return new Response("Unbekanntes Logo.", { status: 404 });
 
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (bytes.length === 0) return new Response("Leere Datei.", { status: 400 });
-  if (bytes.length > MAX_LOGO_BYTES) {
-    return new Response("Datei ist größer als 2 MB.", { status: 413 });
+  const limit = isPhotoId(id) ? MAX_PHOTO_BYTES : MAX_LOGO_BYTES;
+  if (bytes.length > limit) {
+    return new Response(`Datei ist größer als ${limit / (1024 * 1024)} MB.`, {
+      status: 413,
+    });
   }
   const contentType = sniffImageType(bytes);
   if (!contentType) {
@@ -64,4 +75,19 @@ export async function PUT(
     { upsert: true },
   );
   return Response.json({ ok: true, id, contentType, size: bytes.length });
+}
+
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  if (!(await requireAdmin()))
+    return new Response("Nicht autorisiert.", { status: 401 });
+  const { id } = await params;
+  if (!isStoredId(id))
+    return new Response("Unbekanntes Logo.", { status: 404 });
+
+  await dbConnect();
+  await TeamLogoModel.deleteOne({ logoId: id });
+  return Response.json({ ok: true, id });
 }

@@ -4,6 +4,16 @@ import { TEAMS } from "@/lib/teams";
 export const LEAGUE_LOGO_ID = "penny-del";
 
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+/** Background photos are bigger; Vercel accepts request bodies up to 4.5 MB. */
+export const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
+
+/** Slots for the background photos of the story (stored next to the logos). */
+export const PHOTO_IDS: string[] = Array.from(
+  { length: 8 },
+  (_, index) => `story-foto-${index + 1}`,
+);
+
+export const isPhotoId = (id: string) => PHOTO_IDS.includes(id);
 
 /** Opponents of the preseason friendlies only: no Spieltagstipp story is made for them, so no logo is needed. */
 const WITHOUT_LOGO = [
@@ -19,6 +29,9 @@ export const LOGO_IDS: string[] = [
 ];
 
 export const isLogoId = (id: string) => LOGO_IDS.includes(id);
+
+/** Anything the admin route stores: logos and background photos. */
+export const isStoredId = (id: string) => isLogoId(id) || isPhotoId(id);
 
 /** Name of a logo in the admin list. */
 export const logoLabel = (id: string) =>

@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ImageDown, ImagePlus, Megaphone, Upload } from "lucide-react";
+import {
+  Check,
+  ImageDown,
+  ImagePlus,
+  Megaphone,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import CustomSelect from "@/components/CustomSelect";
 import { shareOrDownloadImage } from "@/lib/shareOrDownloadImage";
 import {
@@ -12,7 +19,13 @@ import {
   renderSpieltagstipp,
   storyVariantFor,
 } from "@/lib/spieltagstippStory";
-import { LEAGUE_LOGO_ID, LOGO_IDS, isLogoId, logoLabel } from "@/lib/teamLogos";
+import {
+  LEAGUE_LOGO_ID,
+  LOGO_IDS,
+  PHOTO_IDS,
+  isLogoId,
+  logoLabel,
+} from "@/lib/teamLogos";
 import { getTeamName } from "@/lib/teams";
 import { formatPostDate } from "@/utils/format";
 import type { Game } from "@/types";
@@ -66,6 +79,151 @@ function PickFile({
  * Instagram story "Spieltagstipp" for the next game: choose the game, add a photo (and, if the club logos are
  * not stored in public/images/teams yet, the logos), create the picture and share or download it.
  */
+/** A photo shrunk to at most 2000 px in height (JPEG), so any original fits the upload limit. */
+async function shrinkPhoto(file: File): Promise<Blob> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await loadImage(url);
+    const scale = Math.min(
+      1,
+      2000 / Math.max(image.naturalWidth, image.naturalHeight),
+    );
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(image.naturalWidth * scale);
+    canvas.height = Math.round(image.naturalHeight * scale);
+    canvas
+      .getContext("2d")
+      ?.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob: Blob | null = await new Promise((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.9),
+    );
+    if (!blob) throw new Error("Foto konnte nicht verkleinert werden.");
+    return blob;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** The background photos of the story: up to eight, the story changes between them by itself. */
+function PhotoManager({
+  stored,
+  version,
+  onChanged,
+}: {
+  stored: Set<string>;
+  version: number;
+  onChanged: (id: string, present: boolean) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const count = PHOTO_IDS.filter((id) => stored.has(id)).length;
+
+  /** Every chosen file goes into the next free slot. */
+  async function upload(files: File[]) {
+    setBusy(true);
+    setMessage(null);
+    const free = PHOTO_IDS.filter((id) => !stored.has(id));
+    const problems: string[] = [];
+    let added = 0;
+    for (const file of files) {
+      const id = free.shift();
+      if (!id) {
+        problems.push(
+          "Alle 8 Plätze sind belegt, bitte erst ein Foto entfernen.",
+        );
+        break;
+      }
+      try {
+        const response = await fetch(`/api/admin/logos/${id}`, {
+          method: "PUT",
+          body: await shrinkPhoto(file),
+        });
+        if (!response.ok) throw new Error(await response.text());
+        onChanged(id, true);
+        added += 1;
+      } catch (err) {
+        problems.push(
+          `${file.name}: ${err instanceof Error ? err.message : "Fehler"}`,
+        );
+      }
+    }
+    setMessage(
+      [added > 0 ? `${added} Foto(s) gespeichert.` : "", ...problems]
+        .filter(Boolean)
+        .join(" "),
+    );
+    setBusy(false);
+    if (input.current) input.current.value = "";
+  }
+
+  async function remove(id: string) {
+    const response = await fetch(`/api/admin/logos/${id}`, {
+      method: "DELETE",
+    });
+    if (response.ok) onChanged(id, false);
+  }
+
+  return (
+    <details className="rounded-2xl border border-white/15 bg-white/5 p-3">
+      <summary className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 text-sm font-semibold text-white">
+        <span>Hintergrundfotos ({count} gespeichert)</span>
+        <span className="text-xs font-normal text-white/60">
+          {count === 0 ? "Standardfoto der Seite" : "wechseln automatisch"}
+        </span>
+      </summary>
+
+      <p className="mt-2 text-xs text-white/70">
+        Die Story nimmt abwechselnd eines dieser Fotos (pro Spiel immer
+        dasselbe). Am besten Hochformat. Große Originale werden beim Hochladen
+        automatisch verkleinert. Du kannst mehrere Dateien auf einmal wählen.
+      </p>
+
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(event) => upload([...(event.target.files ?? [])])}
+      />
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => input.current?.click()}
+        className="glass-pill glass-interactive mt-3 flex min-h-[44px] items-center gap-2 px-4 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        <Upload size={16} />
+        {busy ? "Wird hochgeladen…" : "Fotos auswählen und hochladen"}
+      </button>
+      {message && <p className="mt-2 text-xs text-white/80">{message}</p>}
+
+      {count > 0 && (
+        <ul className="mt-3 grid grid-cols-4 gap-2">
+          {PHOTO_IDS.filter((id) => stored.has(id)).map((id) => (
+            <li key={id} className="relative">
+              {/* eslint-disable-next-line @next/next/no-img-element -- admin-only picture from the database */}
+              <img
+                src={`/api/admin/logos/${id}?v=${version}`}
+                alt={`Hintergrundfoto ${id.replace("story-foto-", "")}`}
+                className="aspect-[9/16] w-full rounded-lg border border-white/20 object-cover"
+              />
+              <button
+                type="button"
+                onClick={() => remove(id)}
+                aria-label={`Foto ${id.replace("story-foto-", "")} entfernen`}
+                className="absolute top-1 right-1 flex size-[30px] items-center justify-center rounded-full bg-black/60 text-white after:absolute after:-inset-[7px] after:content-['']"
+              >
+                <Trash2 size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
+  );
+}
+
 /** The stored logos (club and league): one upload, kept in the database, readable by admins only. */
 function LogoManager({
   stored,
@@ -187,6 +345,8 @@ export default function SpieltagstippAdmin({
   const [homeLogo, setHomeLogo] = useState<File | null>(null);
   const [awayLogo, setAwayLogo] = useState<File | null>(null);
   const [credit, setCredit] = useState(DEFAULT_CREDIT);
+  // "auto": one of the stored photos, chosen by the game; "site": the photo of the site; or a photo slot.
+  const [background, setBackground] = useState("auto");
   const [stored, setStored] = useState(() => new Set(storedLogoIds));
   // Changes with every upload, so the browser does not show an old copy of a replaced logo.
   const [logoVersion, setLogoVersion] = useState(0);
@@ -215,6 +375,24 @@ export default function SpieltagstippAdmin({
   const storedLogoUrl = (id: string) =>
     stored.has(id) ? `/api/admin/logos/${id}?v=${logoVersion}` : null;
 
+  const storedPhotos = PHOTO_IDS.filter((id) => stored.has(id));
+  /** The same game always gets the same photo; different games get different ones. */
+  const autoPhoto =
+    storedPhotos.length > 0 && game
+      ? storedPhotos[
+          [...game._id].reduce((sum, char) => sum + char.charCodeAt(0), 0) %
+            storedPhotos.length
+        ]
+      : null;
+  const chosenPhoto =
+    background === "auto"
+      ? autoPhoto
+      : background === "site"
+        ? null
+        : storedPhotos.includes(background)
+          ? background
+          : autoPhoto;
+
   async function create() {
     if (!game) return;
     const variant = storyVariantFor(game.homeTeamId, game.awayTeamId);
@@ -232,7 +410,10 @@ export default function SpieltagstippAdmin({
         }
       };
       const [photoImage, home, away, league, overlay] = await Promise.all([
-        fromFile(photo, DEFAULT_PHOTO),
+        fromFile(
+          photo,
+          chosenPhoto ? storedLogoUrl(chosenPhoto) : DEFAULT_PHOTO,
+        ),
         fromFile(homeLogo, storedLogoUrl(game.homeTeamId)),
         fromFile(awayLogo, storedLogoUrl(game.awayTeamId)),
         fromFile(null, storedLogoUrl(LEAGUE_LOGO_ID)),
@@ -300,8 +481,43 @@ export default function SpieltagstippAdmin({
           <PickFile label="Logo Heim" file={homeLogo} onPick={setHomeLogo} />
           <PickFile label="Logo Gast" file={awayLogo} onPick={setAwayLogo} />
         </div>
+        {storedPhotos.length > 0 && (
+          <CustomSelect
+            variant="panel"
+            aria-label="Hintergrundfoto"
+            value={background}
+            onChange={setBackground}
+            options={[
+              {
+                value: "auto",
+                label: `Hintergrund: automatisch (Foto ${autoPhoto?.replace("story-foto-", "")})`,
+              },
+              ...storedPhotos.map((id) => ({
+                value: id,
+                label: `Hintergrund: Foto ${id.replace("story-foto-", "")}`,
+              })),
+              { value: "site", label: "Hintergrund: Foto der Seite" },
+            ]}
+          />
+        )}
+
+        <PhotoManager
+          stored={stored}
+          version={logoVersion}
+          onChanged={(id, present) => {
+            setStored((current) => {
+              const next = new Set(current);
+              if (present) next.add(id);
+              else next.delete(id);
+              return next;
+            });
+            setLogoVersion((version) => version + 1);
+          }}
+        />
+
         <p className="text-xs text-white/60">
-          Ohne Auswahl wird ein Foto der Seite genommen. Die Logos der Vereine
+          Ohne eigene Auswahl nimmt die Story eines der Hintergrundfotos (oder,
+          wenn keins gespeichert ist, ein Foto der Seite). Die Logos der Vereine
           und der Liga kommen aus dem Speicher unten; fehlt eins, steht der
           Vereinsname bzw. nichts an der Stelle. &bdquo;Logo Heim&ldquo; und
           &bdquo;Logo Gast&ldquo; ersetzen sie nur für diese eine Story.
