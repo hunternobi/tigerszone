@@ -13,11 +13,55 @@ const FONT = "Poppins, Arial, sans-serif";
 
 export const DEFAULT_CREDIT = "Straubing Tigers / Citypress";
 
-/** The places that are cut out of the overlay (in story pixels). */
-const HOME_BOX = { x: 178, y: 1114, width: 232, height: 269 };
-const AWAY_BOX = { x: 662, y: 1114, width: 316, height: 269 };
-const LEAGUE_BOX = { x: 419.5, y: 954, width: 258, height: 135 };
-const CREDIT = { centerX: 540, baseline: 1830, width: 474 };
+type Box = { x: number; y: number; width: number; height: number };
+
+/** The two designs: the normal one and the one for games with double points. */
+export type StoryVariant = "standard" | "derby";
+
+export const OVERLAY_SRC: Record<StoryVariant, string> = {
+  standard: "/images/spieltagstipp-overlay.png",
+  derby: "/images/spieltagstipp-overlay-derby.png",
+};
+
+/** The Tigers' opponents whose games count double (München, Augsburg, Nürnberg, Ingolstadt). */
+const DOUBLE_POINTS_OPPONENTS = [
+  "ehc-red-bull-muenchen",
+  "augsburger-panther",
+  "nuernberg-ice-tigers",
+  "erc-ingolstadt",
+];
+
+export const storyVariantFor = (
+  homeTeamId: string,
+  awayTeamId: string,
+): StoryVariant =>
+  DOUBLE_POINTS_OPPONENTS.some((id) => id === homeTeamId || id === awayTeamId)
+    ? "derby"
+    : "standard";
+
+interface Layout {
+  home: Box;
+  away: Box;
+  league: Box;
+  credit: { centerX: number; baseline: number; width: number };
+}
+
+/** The places that are cut out of each overlay (in story pixels). */
+const LAYOUTS: Record<StoryVariant, Layout> = {
+  standard: {
+    home: { x: 178, y: 1114, width: 232, height: 269 },
+    away: { x: 662, y: 1114, width: 316, height: 269 },
+    league: { x: 419.5, y: 954, width: 258, height: 135 },
+    credit: { centerX: 540, baseline: 1830, width: 474 },
+  },
+  // The clubs sit where they do in the normal design; league logo and credit were measured on the overlay.
+  derby: {
+    home: { x: 178, y: 1114, width: 232, height: 269 },
+    away: { x: 662, y: 1114, width: 316, height: 269 },
+    league: { x: 427, y: 956, width: 244, height: 119 },
+    credit: { centerX: 540, baseline: 1823, width: 510 },
+  },
+};
 
 let poppinsLoaded: Promise<void> | null = null;
 
@@ -42,15 +86,15 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`Bild konnte nicht geladen werden: ${src}`));
+    img.onerror = () =>
+      reject(new Error(`Bild konnte nicht geladen werden: ${src}`));
     img.src = src;
   });
 }
 
 /** An image that may not exist (club logos are optional files): null instead of an error. */
-export const loadImageOrNull = (src: string) => loadImage(src).catch(() => null);
-
-type Box = { x: number; y: number; width: number; height: number };
+export const loadImageOrNull = (src: string) =>
+  loadImage(src).catch(() => null);
 
 function drawCover(
   ctx: CanvasRenderingContext2D,
@@ -70,9 +114,15 @@ function visibleBounds(img: HTMLImageElement) {
   canvas.width = img.naturalWidth;
   canvas.height = img.naturalHeight;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight };
+  if (!ctx)
+    return { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight };
   ctx.drawImage(img, 0, 0);
-  const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const { data, width, height } = ctx.getImageData(
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  );
 
   let minX = width;
   let minY = height;
@@ -96,7 +146,11 @@ function visibleBounds(img: HTMLImageElement) {
  * A logo scaled to fit its box and centred in it by what can be seen: the empty margins of the file are cut
  * away first, so the logo sits in the middle of the box however its file is cropped.
  */
-function drawInBox(ctx: CanvasRenderingContext2D, img: HTMLImageElement, box: Box) {
+function drawInBox(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  box: Box,
+) {
   const part = visibleBounds(img);
   const scale = Math.min(box.width / part.width, box.height / part.height);
   const w = part.width * scale;
@@ -129,7 +183,10 @@ function drawClub(
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const words = name.split(" ");
-  const lines = words.length > 2 ? [words.slice(0, 2).join(" "), words.slice(2).join(" ")] : words;
+  const lines =
+    words.length > 2
+      ? [words.slice(0, 2).join(" "), words.slice(2).join(" ")]
+      : words;
   const size = 50;
   ctx.font = `800 ${size}px ${FONT}`;
   lines.forEach((line, index) => {
@@ -145,8 +202,9 @@ function drawClub(
 export interface SpieltagstippInput {
   /** The photo behind everything (an uploaded picture or a site photo). */
   photo: HTMLImageElement;
-  /** The transparent design (public/images/spieltagstipp-overlay.png). */
+  /** The transparent design (OVERLAY_SRC[variant]). */
   overlay: HTMLImageElement;
+  variant: StoryVariant;
   homeName: string;
   awayName: string;
   homeLogo: HTMLImageElement | null;
@@ -156,7 +214,9 @@ export interface SpieltagstippInput {
   credit: string;
 }
 
-export async function renderSpieltagstipp(input: SpieltagstippInput): Promise<HTMLCanvasElement> {
+export async function renderSpieltagstipp(
+  input: SpieltagstippInput,
+): Promise<HTMLCanvasElement> {
   await ensurePoppinsLoaded();
   const canvas = document.createElement("canvas");
   canvas.width = WIDTH;
@@ -178,19 +238,24 @@ export async function renderSpieltagstipp(input: SpieltagstippInput): Promise<HT
   ctx.drawImage(input.overlay, 0, 0, WIDTH, HEIGHT);
 
   // Into the cut-out places: clubs, league logo, photo credit
-  drawClub(ctx, input.homeLogo, input.homeName, HOME_BOX);
-  drawClub(ctx, input.awayLogo, input.awayName, AWAY_BOX);
-  if (input.leagueLogo) drawInBox(ctx, input.leagueLogo, LEAGUE_BOX);
+  const layout = LAYOUTS[input.variant];
+  drawClub(ctx, input.homeLogo, input.homeName, layout.home);
+  drawClub(ctx, input.awayLogo, input.awayName, layout.away);
+  if (input.leagueLogo) drawInBox(ctx, input.leagueLogo, layout.league);
 
-  // The credit has the size of the original line ("STRAUBING TIGERS / CITYPRESS" is 474 px wide), whatever
-  // the text is.
+  // The credit has the size of the original line ("STRAUBING TIGERS / CITYPRESS" is 474 px wide in the normal
+  // design), whatever the text is.
   ctx.font = `700 100px ${FONT}`;
   const referenceWidth = ctx.measureText(DEFAULT_CREDIT.toUpperCase()).width;
-  const creditSize = (100 * CREDIT.width) / referenceWidth;
+  const creditSize = (100 * layout.credit.width) / referenceWidth;
   ctx.font = `700 ${creditSize}px ${FONT}`;
   ctx.fillStyle = "#ffffff";
   ctx.textAlign = "center";
-  ctx.fillText(input.credit.toUpperCase(), CREDIT.centerX, CREDIT.baseline);
+  ctx.fillText(
+    input.credit.toUpperCase(),
+    layout.credit.centerX,
+    layout.credit.baseline,
+  );
 
   return canvas;
 }

@@ -6,9 +6,11 @@ import CustomSelect from "@/components/CustomSelect";
 import { shareOrDownloadImage } from "@/lib/shareOrDownloadImage";
 import {
   DEFAULT_CREDIT,
+  OVERLAY_SRC,
   loadImage,
   loadImageOrNull,
   renderSpieltagstipp,
+  storyVariantFor,
 } from "@/lib/spieltagstippStory";
 import { LEAGUE_LOGO_ID, LOGO_IDS, isLogoId, logoLabel } from "@/lib/teamLogos";
 import { getTeamName } from "@/lib/teams";
@@ -215,6 +217,7 @@ export default function SpieltagstippAdmin({
 
   async function create() {
     if (!game) return;
+    const variant = storyVariantFor(game.homeTeamId, game.awayTeamId);
     setError(null);
     setBusy(true);
     try {
@@ -233,7 +236,7 @@ export default function SpieltagstippAdmin({
         fromFile(homeLogo, storedLogoUrl(game.homeTeamId)),
         fromFile(awayLogo, storedLogoUrl(game.awayTeamId)),
         fromFile(null, storedLogoUrl(LEAGUE_LOGO_ID)),
-        loadImage("/images/spieltagstipp-overlay.png"),
+        loadImage(OVERLAY_SRC[variant]),
       ]);
       if (!photoImage) throw new Error("Foto konnte nicht geladen werden.");
 
@@ -245,6 +248,7 @@ export default function SpieltagstippAdmin({
         awayLogo: away,
         leagueLogo: league,
         overlay,
+        variant,
         credit,
       });
       const blob: Blob | null = await new Promise((resolve) =>
@@ -281,6 +285,15 @@ export default function SpieltagstippAdmin({
             label: `${formatPostDate(candidate.kickoff)} · ${getTeamName(candidate.homeTeamId)} – ${getTeamName(candidate.awayTeamId)}`,
           }))}
         />
+
+        <p className="text-xs text-white/70">
+          Design:{" "}
+          <strong className="text-white">
+            {storyVariantFor(game.homeTeamId, game.awayTeamId) === "derby"
+              ? "Doppelte Punkte (München, Augsburg, Nürnberg, Ingolstadt)"
+              : "Standard"}
+          </strong>
+        </p>
 
         <div className="grid gap-2 sm:grid-cols-3">
           <PickFile label="Foto wählen" file={photo} onPick={setPhoto} />
