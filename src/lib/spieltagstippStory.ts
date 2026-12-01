@@ -66,24 +66,6 @@ function drawContained(
   ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
 }
 
-/** Text with extra space between the letters (canvas letterSpacing is not available everywhere). */
-function drawSpaced(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  centerX: number,
-  y: number,
-  spacing: number,
-) {
-  const widths = [...text].map((char) => ctx.measureText(char).width);
-  const total = widths.reduce((sum, w) => sum + w, 0) + spacing * (text.length - 1);
-  let x = centerX - total / 2;
-  ctx.textAlign = "left";
-  [...text].forEach((char, index) => {
-    ctx.fillText(char, x, y);
-    x += widths[index] + spacing;
-  });
-}
-
 interface Segment {
   text: string;
   weight: number;
@@ -120,7 +102,7 @@ function drawClub(
   cy: number,
 ) {
   if (logo) {
-    drawContained(ctx, logo, cx, cy, 300, 320);
+    drawContained(ctx, logo, cx, cy, 312, 264);
     return;
   }
   ctx.fillStyle = "#ffffff";
@@ -145,7 +127,8 @@ export interface SpieltagstippInput {
   awayLogo: HTMLImageElement | null;
   /** The league logo, optional. */
   leagueLogo: HTMLImageElement | null;
-  sponsorLogo: HTMLImageElement | null;
+  /** "SPIELTAGSTIPP powered by Marien Apotheke" as one white picture (public/images/spieltagstipp-header.png). */
+  header: HTMLImageElement | null;
   credit: string;
 }
 
@@ -175,24 +158,11 @@ export async function renderSpieltagstipp(input: SpieltagstippInput): Promise<HT
   ctx.textAlign = "left";
   ctx.fillText("*Werbung", 108, 138);
 
-  // "SPIELTAGSTIPP"
-  ctx.font = `600 38px ${FONT}`;
-  drawSpaced(ctx, "SPIELTAGSTIPP", WIDTH / 2, 196, 24);
-
-  // "powered by" + sponsor logo, centred as a pair
-  if (input.sponsorLogo) {
-    // The sponsor logo is taller than wide: its height is fixed, its width follows.
-    const logoHeight = 150;
-    const logoWidth = logoHeight * (input.sponsorLogo.naturalWidth / input.sponsorLogo.naturalHeight);
-    ctx.font = `italic 500 46px ${FONT}`;
-    ctx.fillStyle = "rgba(255,255,255,0.85)";
-    const poweredWidth = ctx.measureText("powered by").width;
-    const gap = 36;
-    const startX = (WIDTH - (poweredWidth + gap + logoWidth)) / 2;
-    ctx.textAlign = "left";
-    ctx.fillText("powered by", startX, 326);
-    ctx.drawImage(input.sponsorLogo, startX + poweredWidth + gap, 312 - logoHeight / 2, logoWidth, logoHeight);
-    ctx.fillStyle = "#ffffff";
+  // "SPIELTAGSTIPP powered by Marien Apotheke": one white picture, centred
+  if (input.header) {
+    const headerWidth = 600;
+    const headerHeight = headerWidth * (input.header.naturalHeight / input.header.naturalWidth);
+    ctx.drawImage(input.header, (WIDTH - headerWidth) / 2, 190, headerWidth, headerHeight);
   }
 
   // Headline, right aligned: light words and heavy words
@@ -222,25 +192,25 @@ export async function renderSpieltagstipp(input: SpieltagstippInput): Promise<HT
   while (measure(size) > 770 && size > 60) size -= 2;
   const rightX = WIDTH - 40;
   lines.forEach((line, index) => {
-    drawRightAligned(ctx, line, rightX, 530 + index * (size * 1.18), size);
+    drawRightAligned(ctx, line, rightX, 520 + index * (size * 1.18), size);
   });
 
   // League logo
-  if (input.leagueLogo) drawContained(ctx, input.leagueLogo, WIDTH / 2, 1015, 260, 130);
+  if (input.leagueLogo) drawContained(ctx, input.leagueLogo, 548, 1014, 243, 120);
 
   // Clubs and "VS"
   const clubY = 1250;
-  drawClub(ctx, input.homeLogo, input.homeName, 250, clubY);
-  drawClub(ctx, input.awayLogo, input.awayName, 835, clubY);
+  drawClub(ctx, input.homeLogo, input.homeName, 295, clubY);
+  drawClub(ctx, input.awayLogo, input.awayName, 823, clubY);
   ctx.fillStyle = "#ffffff";
-  ctx.font = `italic 800 128px ${FONT}`;
+  ctx.font = `italic 800 160px ${FONT}`;
   ctx.textAlign = "center";
-  ctx.fillText("VS", WIDTH / 2, clubY + 44);
+  ctx.fillText("VS", 562, 1320);
 
   // Call to action with a hand-drawn style arrow
-  ctx.font = `800 108px ${FONT}`;
+  ctx.font = `800 113px ${FONT}`;
   ctx.textAlign = "left";
-  ctx.fillText("JETZT TIPPEN!", 160, 1556);
+  ctx.fillText("JETZT TIPPEN!", 163, 1553);
   ctx.strokeStyle = "#ffffff";
   ctx.lineWidth = 9;
   ctx.lineCap = "round";

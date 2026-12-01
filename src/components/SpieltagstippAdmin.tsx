@@ -106,12 +106,12 @@ export default function SpieltagstippAdmin({ games }: { games: Game[] }) {
           setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
       };
-      const [photoImage, home, away, league, sponsor] = await Promise.all([
+      const [photoImage, home, away, league, header] = await Promise.all([
         fromFile(photo, DEFAULT_PHOTO),
         fromFile(homeLogo, `/images/teams/${game.homeTeamId}.png`),
         fromFile(awayLogo, `/images/teams/${game.awayTeamId}.png`),
         loadImageOrNull("/images/penny-del.png"),
-        loadImageOrNull("/images/partners/marien-apotheke.png"),
+        loadImageOrNull("/images/spieltagstipp-header.png"),
       ]);
       if (!photoImage) throw new Error("Foto konnte nicht geladen werden.");
 
@@ -122,7 +122,7 @@ export default function SpieltagstippAdmin({ games }: { games: Game[] }) {
         homeLogo: home,
         awayLogo: away,
         leagueLogo: league,
-        sponsorLogo: sponsor,
+        header,
         credit,
       });
       const blob: Blob | null = await new Promise((resolve) =>
