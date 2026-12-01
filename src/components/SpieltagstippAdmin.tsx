@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ImageDown, ImagePlus, Megaphone } from "lucide-react";
+import { Check, ImageDown, ImagePlus, Megaphone, Upload } from "lucide-react";
 import CustomSelect from "@/components/CustomSelect";
 import { shareOrDownloadImage } from "@/lib/shareOrDownloadImage";
 import {
@@ -10,6 +10,7 @@ import {
   loadImageOrNull,
   renderSpieltagstipp,
 } from "@/lib/spieltagstippStory";
+import { LEAGUE_LOGO_ID, LOGO_IDS, isLogoId, logoLabel } from "@/lib/teamLogos";
 import { getTeamName } from "@/lib/teams";
 import { formatPostDate } from "@/utils/format";
 import type { Game } from "@/types";
@@ -63,7 +64,119 @@ function PickFile({
  * Instagram story "Spieltagstipp" for the next game: choose the game, add a photo (and, if the club logos are
  * not stored in public/images/teams yet, the logos), create the picture and share or download it.
  */
-export default function SpieltagstippAdmin({ games }: { games: Game[] }) {
+/** The stored logos (club and league): one upload, kept in the database, readable by admins only. */
+function LogoManager({
+  stored,
+  onStored,
+}: {
+  stored: Set<string>;
+  onStored: (id: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  /** Files are matched by their name: "eisbaeren-berlin.png" is the logo of Eisbären Berlin. */
+  async function upload(files: File[]) {
+    setBusy(true);
+    setMessage(null);
+    const done: string[] = [];
+    const problems: string[] = [];
+    for (const file of files) {
+      const id = file.name.replace(/\.[^.]+$/, "").toLowerCase();
+      if (!isLogoId(id)) {
+        problems.push(`${file.name}: Name passt zu keinem Verein`);
+        continue;
+      }
+      const response = await fetch(`/api/admin/logos/${id}`, {
+        method: "PUT",
+        body: file,
+      });
+      if (response.ok) {
+        done.push(id);
+        onStored(id);
+      } else {
+        problems.push(`${file.name}: ${await response.text()}`);
+      }
+    }
+    setMessage(
+      [
+        done.length > 0 ? `${done.length} Logo(s) gespeichert.` : "",
+        ...problems,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+    setBusy(false);
+    if (input.current) input.current.value = "";
+  }
+
+  const missing = LOGO_IDS.filter((id) => !stored.has(id));
+  return (
+    <details className="group rounded-2xl border border-white/15 bg-white/5 p-3">
+      <summary className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 text-sm font-semibold text-white">
+        <span>
+          Logos ({LOGO_IDS.length - missing.length} von {LOGO_IDS.length}{" "}
+          gespeichert)
+        </span>
+        <span className="text-xs font-normal text-white/60">
+          {missing.length === 0 ? "vollständig" : `${missing.length} fehlen`}
+        </span>
+      </summary>
+
+      <p className="mt-2 text-xs text-white/70">
+        Einmal hochladen, dann stehen sie jedem Admin zur Verfügung. Die Dateien
+        heißen wie die Vereine, zum Beispiel <code>eisbaeren-berlin.png</code>;
+        das Liga-Logo <code>{LEAGUE_LOGO_ID}.png</code>. Du kannst mehrere
+        Dateien auf einmal auswählen.
+      </p>
+
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        multiple
+        className="hidden"
+        onChange={(event) => upload([...(event.target.files ?? [])])}
+      />
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => input.current?.click()}
+        className="glass-pill glass-interactive mt-3 flex min-h-[44px] items-center gap-2 px-4 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        <Upload size={16} />
+        {busy ? "Wird hochgeladen…" : "Logos auswählen und hochladen"}
+      </button>
+      {message && <p className="mt-2 text-xs text-white/80">{message}</p>}
+
+      <ul className="mt-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
+        {LOGO_IDS.map((id) => (
+          <li key={id} className="flex items-center gap-2 text-white/85">
+            {stored.has(id) ? (
+              <Check size={14} className="shrink-0 text-emerald-400" />
+            ) : (
+              <span className="inline-block w-[14px] shrink-0 text-center text-white/40">
+                –
+              </span>
+            )}
+            <span className={stored.has(id) ? "" : "text-white/55"}>
+              {logoLabel(id)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+export default function SpieltagstippAdmin({
+  games,
+  storedLogoIds,
+}: {
+  games: Game[];
+  storedLogoIds: string[];
+}) {
   const upcoming = games.filter(
     (game) => game.competition === "DEL" && game.status === "scheduled",
   );
@@ -72,6 +185,9 @@ export default function SpieltagstippAdmin({ games }: { games: Game[] }) {
   const [homeLogo, setHomeLogo] = useState<File | null>(null);
   const [awayLogo, setAwayLogo] = useState<File | null>(null);
   const [credit, setCredit] = useState(DEFAULT_CREDIT);
+  const [stored, setStored] = useState(() => new Set(storedLogoIds));
+  // Changes with every upload, so the browser does not show an old copy of a replaced logo.
+  const [logoVersion, setLogoVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ url: string; blob: Blob } | null>(
@@ -93,6 +209,10 @@ export default function SpieltagstippAdmin({ games }: { games: Game[] }) {
     );
   }
 
+  /** Address of a stored logo, or null if it has not been uploaded (then the club name is drawn). */
+  const storedLogoUrl = (id: string) =>
+    stored.has(id) ? `/api/admin/logos/${id}?v=${logoVersion}` : null;
+
   async function create() {
     if (!game) return;
     setError(null);
@@ -110,9 +230,9 @@ export default function SpieltagstippAdmin({ games }: { games: Game[] }) {
       };
       const [photoImage, home, away, league, overlay] = await Promise.all([
         fromFile(photo, DEFAULT_PHOTO),
-        fromFile(homeLogo, `/images/teams/${game.homeTeamId}.png`),
-        fromFile(awayLogo, `/images/teams/${game.awayTeamId}.png`),
-        loadImageOrNull("/images/penny-del.png"),
+        fromFile(homeLogo, storedLogoUrl(game.homeTeamId)),
+        fromFile(awayLogo, storedLogoUrl(game.awayTeamId)),
+        fromFile(null, storedLogoUrl(LEAGUE_LOGO_ID)),
         loadImage("/images/spieltagstipp-overlay.png"),
       ]);
       if (!photoImage) throw new Error("Foto konnte nicht geladen werden.");
@@ -168,11 +288,19 @@ export default function SpieltagstippAdmin({ games }: { games: Game[] }) {
           <PickFile label="Logo Gast" file={awayLogo} onPick={setAwayLogo} />
         </div>
         <p className="text-xs text-white/60">
-          Ohne Auswahl wird ein Foto der Seite genommen. Die Vereinslogos kommen
-          aus <code>public/images/teams/&lt;verein&gt;.png</code>, das Liga-Logo
-          aus <code>public/images/penny-del.png</code>; fehlt eine Datei, steht
-          der Vereinsname bzw. nichts an der Stelle.
+          Ohne Auswahl wird ein Foto der Seite genommen. Die Logos der Vereine
+          und der Liga kommen aus dem Speicher unten; fehlt eins, steht der
+          Vereinsname bzw. nichts an der Stelle. &bdquo;Logo Heim&ldquo; und
+          &bdquo;Logo Gast&ldquo; ersetzen sie nur für diese eine Story.
         </p>
+
+        <LogoManager
+          stored={stored}
+          onStored={(id) => {
+            setStored((current) => new Set(current).add(id));
+            setLogoVersion((version) => version + 1);
+          }}
+        />
 
         <label className="block">
           <span className="mb-1 block text-xs font-medium text-white/70">

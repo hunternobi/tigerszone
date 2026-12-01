@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { getAllGamesFresh } from "@/lib/games";
+import { getStoredLogoIds } from "@/lib/adminLogos";
 import { getAllUsersWithGroups } from "@/lib/adminUsers";
 import { getAllGroups } from "@/lib/adminGroups";
 import { getBonusResult } from "@/lib/adminBonus";
@@ -24,13 +25,14 @@ export default async function AdminPage() {
   if (!session?.user) redirect("/login");
   if (session.user.role !== "admin") redirect("/");
 
-  const [games, users, groups, bonusResult, spieltagsMvp, topDrei] = await Promise.all([
+  const [games, users, groups, bonusResult, spieltagsMvp, topDrei, storedLogoIds] = await Promise.all([
     getAllGamesFresh(),
     getAllUsersWithGroups(),
     getAllGroups(),
     getBonusResult("hauptrunde"),
     getSpieltagsMvp(),
     getGlobalLeaderboard(3),
+    getStoredLogoIds(),
   ]);
 
   return (
@@ -51,7 +53,7 @@ export default async function AdminPage() {
 
       <h2 className="mt-16 text-2xl font-bold text-white">Spieltagstipp</h2>
       <div className="mt-4">
-        <SpieltagstippAdmin games={games} />
+        <SpieltagstippAdmin games={games} storedLogoIds={storedLogoIds} />
       </div>
 
       <h2 className="mt-16 text-2xl font-bold text-white">Spieltags-MVP</h2>

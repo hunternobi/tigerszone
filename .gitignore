@@ -42,3 +42,7 @@ next-env.d.ts
 
 .vercel
 .env*
+
+# Club and league logos belong to the clubs and the DEL: they are stored in the database (admin only), never in the public project
+/public/images/teams/
+/public/images/penny-del.png
