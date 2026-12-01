@@ -64,12 +64,54 @@ function drawCover(
   ctx.drawImage(img, (width - w) / 2, (height - h) / 2, w, h);
 }
 
-/** A logo scaled to fit its box and centred in it. */
+/** The part of a picture that is not transparent (logo files often have empty margins that are not even). */
+function visibleBounds(img: HTMLImageElement) {
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight };
+  ctx.drawImage(img, 0, 0);
+  const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] > 16) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < 0) return { x: 0, y: 0, width, height };
+  return { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
+}
+
+/**
+ * A logo scaled to fit its box and centred in it by what can be seen: the empty margins of the file are cut
+ * away first, so the logo sits in the middle of the box however its file is cropped.
+ */
 function drawInBox(ctx: CanvasRenderingContext2D, img: HTMLImageElement, box: Box) {
-  const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
-  const w = img.naturalWidth * scale;
-  const h = img.naturalHeight * scale;
-  ctx.drawImage(img, box.x + (box.width - w) / 2, box.y + (box.height - h) / 2, w, h);
+  const part = visibleBounds(img);
+  const scale = Math.min(box.width / part.width, box.height / part.height);
+  const w = part.width * scale;
+  const h = part.height * scale;
+  ctx.drawImage(
+    img,
+    part.x,
+    part.y,
+    part.width,
+    part.height,
+    box.x + (box.width - w) / 2,
+    box.y + (box.height - h) / 2,
+    w,
+    h,
+  );
 }
 
 /** A club: its logo, or (without a logo file) its name in big letters. */
