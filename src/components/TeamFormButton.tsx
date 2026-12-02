@@ -24,17 +24,39 @@ const formatDay = (iso: string) =>
 
 /**
  * A small icon behind a team name in the tip list; tapping it opens a pop-up with the team's last results
- * (newest first, with the S/N form dots on top).
+ * (newest first, with the S/N form dots on top). For an opponent the last DEL games are loaded when the
+ * pop-up opens; if that fails, its games against the Tigers from our own data are shown.
  */
 export default function TeamFormButton({
   teamId,
-  entries,
+  entries: ownEntries,
 }: {
   teamId: string;
   entries: TeamFormEntry[];
 }) {
   const [open, setOpen] = useState(false);
   const teamName = getTeamName(teamId);
+  const isOpponent = teamId !== TIGERS_ID;
+  // undefined: not loaded yet, null: not available
+  const [league, setLeague] = useState<TeamFormEntry[] | null | undefined>();
+
+  useEffect(() => {
+    // One try per page view: after a failure (null) the own data stays.
+    if (!open || !isOpponent || league !== undefined) return;
+    let cancelled = false;
+    fetch(`/api/team-form/${teamId}`)
+      .then((response) => (response.ok ? response.json() : null))
+      .catch(() => null)
+      .then((data: { entries: TeamFormEntry[] } | null) => {
+        if (!cancelled) setLeague(data?.entries ?? null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, isOpponent, league, teamId]);
+
+  const loading = isOpponent && league === undefined;
+  const entries = league ?? ownEntries;
 
   useEffect(() => {
     if (!open) return;
@@ -87,7 +109,11 @@ export default function TeamFormButton({
                 Form: {teamName}
               </h3>
 
-              {entries.length === 0 ? (
+              {loading ? (
+                <p className="mt-3 text-[0.9375rem] leading-snug text-white/80">
+                  Ergebnisse werden geladen…
+                </p>
+              ) : entries.length === 0 ? (
                 <p className="mt-3 text-[0.9375rem] leading-snug text-white/80">
                   Noch keine Ergebnisse vorhanden.
                 </p>
@@ -97,7 +123,8 @@ export default function TeamFormButton({
                     {entries.length === 1
                       ? "Das letzte Spiel"
                       : `Die letzten ${entries.length} Spiele`}
-                    {teamId !== TIGERS_ID && " gegen die Tigers"}
+                    {isOpponent &&
+                      (league ? " in der DEL" : " gegen die Tigers")}
                   </p>
 
                   <div className="mt-4 flex gap-2">
@@ -149,6 +176,11 @@ export default function TeamFormButton({
                       </li>
                     ))}
                   </ul>
+                  {league && (
+                    <p className="mt-3 text-[0.75rem] text-white/50">
+                      Quelle: penny-del.org
+                    </p>
+                  )}
                 </>
               )}
             </div>

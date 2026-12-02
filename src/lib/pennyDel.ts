@@ -94,7 +94,7 @@ export interface LeagueStats {
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
-function decodeEntities(value: string): string {
+export function decodeEntities(value: string): string {
   return value
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
@@ -180,7 +180,7 @@ function seasonSlug(now = new Date()): { slug: string; label: string } {
   };
 }
 
-async function fetchPage(path: string): Promise<string> {
+export async function fetchPage(path: string): Promise<string> {
   const response = await fetch(`${BASE}${path}`, {
     headers: { "User-Agent": USER_AGENT, "Accept-Language": "de" },
     cache: "no-store",
@@ -433,7 +433,7 @@ async function loadLeagueStats(): Promise<LeagueStats> {
 }
 
 /** Today's date in Germany ("2026-11-01"): the numbers are refreshed once the German day changes. */
-const berlinDay = (date = new Date()) =>
+export const berlinDay = (date = new Date()) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(date);
 
 // The day is an argument, so it becomes part of the cache key: the first request after midnight (German
