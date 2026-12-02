@@ -205,7 +205,7 @@ function TippspielRow({
         </span>
       </div>
       <div className="mt-2 grid grid-cols-[minmax(0,1fr)_52px] items-center gap-x-3 gap-y-2 sm:mt-1 sm:grid-cols-[minmax(0,1fr)_2.75rem_auto_2.75rem_minmax(0,1fr)] sm:gap-x-2.5 sm:gap-y-0">
-        <span className="col-start-1 row-start-1 flex items-center gap-2 text-left font-ui text-[1.0625rem] font-medium tracking-tight text-white sm:col-auto sm:row-auto sm:justify-end sm:text-right sm:text-base">
+        <span className="col-start-1 row-start-1 flex items-center gap-2 text-left font-ui text-[1.0625rem] font-medium tracking-tight text-white sm:col-auto sm:row-auto sm:flex-row-reverse sm:justify-start sm:text-right sm:text-base">
           {getTeamName(game.homeTeamId)}
           <TeamFormButton
             teamId={game.homeTeamId}
