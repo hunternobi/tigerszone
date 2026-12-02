@@ -61,8 +61,14 @@ export default function SpieltagstippAdmin({
   games: Game[];
   storedLogoIds: string[];
 }) {
+  // Only games still ahead: a played game stays "scheduled" until its result is entered, so the status alone
+  // would keep an old game at the top. The first one is the next game and is preselected.
+  const [now] = useState(() => Date.now());
   const upcoming = games.filter(
-    (game) => game.competition === "DEL" && game.status === "scheduled",
+    (game) =>
+      game.competition === "DEL" &&
+      game.status === "scheduled" &&
+      new Date(game.kickoff).getTime() > now,
   );
   const [gameId, setGameId] = useState(upcoming[0]?._id ?? "");
   const [stored, setStored] = useState(() => new Set(storedLogoIds));
