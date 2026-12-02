@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Activity, X } from "lucide-react";
+import { TrendingUp, X } from "lucide-react";
 import { getTeamName } from "@/lib/teams";
 import type { FormOutcome, TeamFormEntry } from "@/lib/teamForm";
 
@@ -80,7 +80,7 @@ export default function TeamFormButton({
         aria-label={`Form von ${teamName} anzeigen`}
         className="relative inline-flex size-[26px] shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white/80 transition after:absolute after:-inset-[9px] after:content-[''] hover:bg-white/20 hover:text-white active:scale-90"
       >
-        <Activity size={14} strokeWidth={2.4} />
+        <TrendingUp size={15} strokeWidth={2.4} />
       </button>
 
       {open &&
